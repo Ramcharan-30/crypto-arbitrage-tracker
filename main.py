@@ -18,33 +18,35 @@ async def main():
     print(f"{'Time':<12} | {'Status':<12} | {'Net Profit':<12} | {'Action'}")
     print("-" * 65)
     
+    while True:
+        # 1. Asynchronously extract order books concurrently
+        books = await get_synchronized_order_books(target_symbol, exchanges)
+        
+        # 2. Run the processing and evaluation pipeline
+        metrics = analyze_arbitrage(books)
+        
+        current_time = time.strftime("%H:%M:%S", time.localtime())
+        
+        # 3. Handle outcomes based on profitability constraints
+        if metrics.get("status") == "PROFITABLE":
+            profit_str = f"+${metrics['net_profit']}"
+            buy_ex = metrics['buy_exchange'].upper()
+            sell_ex = metrics['sell_exchange'].upper()
+            
+            print(f"{current_time:<12} | \033[92m{'PROFITABLE':<12}\033[0m | {profit_str:<12} | Buy {buy_ex} -> Sell {sell_ex}")
+            log_opportunity(metrics)
+        else:
+            profit_str = f"${metrics['net_profit']}"
+            print(f"{current_time:<12} | \033[91m{'NO_PROFIT':<12}\033[0m | {profit_str:<12} | Spread too narrow after fees")
+        
+        # Throttle the loop to prevent unintentional local resource consumption
+        await asyncio.sleep(polling_interval)
+
+if __name__ == "__main__":
+    # Wrap the entire async execution context to catch Ctrl+C cleanly
     try:
-        while True:
-            # 1. Asynchronously extract order books concurrently
-            books = await get_synchronized_order_books(target_symbol, exchanges)
-            
-            # 2. Run the processing and evaluation pipeline
-            metrics = analyze_arbitrage(books)
-            
-            current_time = time.strftime("%H:%M:%S", time.localtime())
-            
-            # 3. Handle outcomes based on profitability constraints
-            if metrics.get("status") == "PROFITABLE":
-                print(f"{current_time:<12} | \033[92m{'PROFITABLE':<12}\033[0m | {f'+${metrics[\'net_profit\']}':<12} | Buy {metrics['buy_exchange'].upper()} -> Sell {metrics['sell_exchange'].upper()}")
-                
-                # Persist the metric to our database
-                log_opportunity(metrics)
-            else:
-                print(f"{current_time:<12} | \033[91m{'NO_PROFIT':<12}\033[0m | {f'${metrics[\'net_profit\']}':<12} | Spread too narrow after fees")
-            
-            # Throttle the loop to prevent unintentional local resource consumption
-            await asyncio.sleep(polling_interval)
-            
+        asyncio.run(main())
     except KeyboardInterrupt:
         print("\n\nStopping Arbitrage Tracker...")
         logs = fetch_historical_logs()
-        # Compensate for the mock log created during the database test step
         print(f"Tracking session terminated. Total opportunities stored in database: {len(logs)}")
-
-if __name__ == "__main__":
-    asyncio.run(main())
