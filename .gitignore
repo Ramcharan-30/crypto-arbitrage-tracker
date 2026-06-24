@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+arbitrage_log.db
+arbitrage_opportunities.csv
+.env
